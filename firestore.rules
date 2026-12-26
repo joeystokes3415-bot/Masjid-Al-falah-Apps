@@ -1,0 +1,377 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-.]+$');
+    }
+    function isValidEmailDocId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 160 &&
+        id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        'email' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() == 'joeystokes3415@gmail.com';
+    }
+    function isInvitedDkm() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        'email' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        exists(/databases/$(database)/documents/dkm_invites/$(request.auth.token.email.lower()));
+    }
+    function isDkm() {
+      return isBootstrapAdmin() || isInvitedDkm() || (
+        isSignedIn() && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+          (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'dkm' &&
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.banned == false
+          )
+        )
+      );
+    }
+    function isBanned() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.banned == true;
+    }
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+    function isValidRole(role) {
+      return role is string && role in ['jamaah', 'dkm'];
+    }
+    function isValidCategory(category) {
+      return category is string && category in ['Umum', 'Kajian', 'Kegiatan', 'Ramadhan', 'Pengumuman'];
+    }
+    function isValidMediaType(mediaType) {
+      return mediaType is string && mediaType in ['none', 'image', 'video'];
+    }
+
+    // Schema validators
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.username is string && data.username.size() >= 3 && data.username.size() <= 24 &&
+        data.username.matches('^[a-zA-Z0-9_.]+$') &&
+        data.usernameLower is string && data.usernameLower.size() >= 3 && data.usernameLower.size() <= 24 &&
+        data.usernameLower.matches('^[a-z0-9_.]+$') &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        isValidRole(data.role) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 30 &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
+        (!('avatarBase64' in data) || (data.avatarBase64 is string && data.avatarBase64.size() <= 350000)) &&
+        data.banned is bool &&
+        (!('banReason' in data) || (data.banReason is string && data.banReason.size() <= 240)) &&
+        data.postCount is int && data.postCount >= 0 &&
+        (!('shareLocation' in data) || data.shareLocation is bool) &&
+        (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+        (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+        (!('addressText' in data) || (data.addressText is string && data.addressText.size() <= 240)) &&
+        (!('locationUpdatedAt' in data) || isValidTimestamp(data.locationUpdatedAt)) &&
+        (!('verified' in data) || data.verified is bool) &&
+        (!('online' in data) || data.online is bool) &&
+        (!('lastSeenAt' in data) || isValidTimestamp(data.lastSeenAt)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUsernameReservation(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.username is string && data.username.size() >= 3 && data.username.size() <= 24 &&
+        data.username.matches('^[a-zA-Z0-9_.]+$') &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAdminRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+        isValidTimestamp(data.grantedAt);
+    }
+
+    function isValidDkmInvite(data, emailKey) {
+      return data.emailLower is string && data.emailLower == emailKey &&
+        isValidEmailDocId(data.emailLower) &&
+        (!('displayNote' in data) || (data.displayNote is string && data.displayNote.size() <= 120)) &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 &&
+        isValidTimestamp(data.addedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.type is string && data.type in ['kajian', 'thread'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+        data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        isValidRole(data.authorRole) &&
+        (!('threadId' in data) || (data.threadId is string && data.threadId.size() <= 128)) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidThreadPost(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.authorUsername is string && data.authorUsername.size() >= 3 && data.authorUsername.size() <= 24 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        isValidRole(data.authorRole) &&
+        data.authorLabel is string && data.authorLabel.size() >= 1 && data.authorLabel.size() <= 30 &&
+        isValidCategory(data.category) &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 1500 &&
+        isValidMediaType(data.mediaType) &&
+        (!('mediaBase64' in data) || (data.mediaBase64 is string && data.mediaBase64.size() <= 550000)) &&
+        (!('mediaLocalUri' in data) || (data.mediaLocalUri is string && data.mediaLocalUri.size() <= 500)) &&
+        (!('videoDurationSec' in data) || (data.videoDurationSec is int && data.videoDurationSec >= 0 && data.videoDurationSec <= 36000)) &&
+        data.likesCount is int && data.likesCount >= 0 &&
+        data.commentsCount is int && data.commentsCount >= 0 &&
+        data.pinned is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidThreadLike(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidThreadComment(data) {
+      return data.threadId is string && data.threadId.size() >= 1 && data.threadId.size() <= 128 &&
+        data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.authorUsername is string && data.authorUsername.size() >= 3 && data.authorUsername.size() <= 24 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        isValidRole(data.authorRole) &&
+        data.authorLabel is string && data.authorLabel.size() >= 1 && data.authorLabel.size() <= 30 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 600 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidMosqueConfig(data) {
+      return data.mosqueName is string && data.mosqueName.size() >= 1 && data.mosqueName.size() <= 80 &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 200 &&
+        data.dailyAnnouncement is string && data.dailyAnnouncement.size() <= 400 &&
+        data.ramadhanTargetEpochMs is int && data.ramadhanTargetEpochMs > 0 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // /users/{userId} - Community profile (no email/phone PII; opt-in location sharing)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && (isDkm() || resource.data.userId == request.auth.uid || resource.data.shareLocation == true);
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().banned == false &&
+        incoming().postCount == 0 &&
+        incoming().get('verified', false) == false &&
+        incoming().usernameLower == incoming().username.lower() &&
+        incoming().keys().hasAll(['userId', 'username', 'usernameLower', 'displayName', 'role', 'label', 'banned', 'postCount', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'username', 'usernameLower', 'displayName', 'role', 'label', 'bio', 'avatarBase64', 'banned', 'banReason', 'postCount', 'shareLocation', 'latitude', 'longitude', 'addressText', 'locationUpdatedAt', 'verified', 'online', 'lastSeenAt', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming()) &&
+        (
+          (incoming().role == 'jamaah') ||
+          (incoming().role == 'dkm' && (isBootstrapAdmin() || isInvitedDkm()))
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Tier 1: DKM manages roles, labels, ban status, and blue verified badge
+          (isDkm() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'label', 'banned', 'banReason', 'verified', 'updatedAt'])) ||
+          // Tier 2: Owner updates own profile details, username, online presence, or opt-in location (cannot self-promote, self-verify, or unban self)
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().banned == existing().banned &&
+            incoming().get('verified', false) == existing().get('verified', false) &&
+            incoming().usernameLower == incoming().username.lower() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['username', 'usernameLower', 'displayName', 'bio', 'avatarBase64', 'label', 'postCount', 'shareLocation', 'latitude', 'longitude', 'addressText', 'locationUpdatedAt', 'online', 'lastSeenAt', 'updatedAt']) &&
+            (incoming().label == existing().label || incoming().label in ['Jama\'ah', 'Remaja Masjid', 'Donatur', 'Ustadz'] || (existing().role == 'dkm' && incoming().label == 'DKM'))
+          ) ||
+          // Tier 3: Invited DKM email self-activates DKM role (never unbans or self-verifies)
+          (
+            request.auth.uid == userId &&
+            (isBootstrapAdmin() || isInvitedDkm()) &&
+            incoming().banned == existing().banned &&
+            incoming().get('verified', false) == existing().get('verified', false) &&
+            incoming().role == 'dkm' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'label', 'updatedAt'])
+          ) ||
+          // Tier 4: Owner increments own postCount on thread creation
+          (
+            request.auth.uid == userId &&
+            !isBanned() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['postCount', 'updatedAt']) &&
+            incoming().postCount >= 0
+          )
+        );
+
+      allow delete: if isDkm() && isValidId(userId);
+    }
+
+    // /usernames/{usernameKey}
+    match /usernames/{usernameKey} {
+      allow get: if isSignedIn() && isValidId(usernameKey);
+      allow create: if isSignedIn() &&
+        isValidId(usernameKey) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'username', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'username', 'createdAt']) &&
+        isValidUsernameReservation(incoming());
+      allow delete: if isSignedIn() && isValidId(usernameKey) && (existing().userId == request.auth.uid || isDkm());
+    }
+
+    // /admins/{userId}
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isDkm());
+      allow list: if isDkm();
+      allow create, update: if isDkm() && isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'grantedBy', 'grantedAt']) &&
+        incoming().keys().hasOnly(['userId', 'grantedBy', 'grantedAt']) &&
+        isValidAdminRecord(incoming());
+      allow delete: if isDkm() && isValidId(userId);
+    }
+
+    // /dkm_invites/{emailKey} - Invite additional DKM admins by verified email (preserves existing DKM)
+    match /dkm_invites/{emailKey} {
+      allow get: if isSignedIn() && isValidEmailDocId(emailKey) && (
+        isDkm() || (
+          'email_verified' in request.auth.token &&
+          'email' in request.auth.token &&
+          request.auth.token.email_verified == true &&
+          request.auth.token.email.lower() == emailKey
+        )
+      );
+      allow list: if isDkm();
+      allow create, update: if isDkm() &&
+        isValidEmailDocId(emailKey) &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().keys().hasAll(['emailLower', 'addedBy', 'addedAt']) &&
+        incoming().keys().hasOnly(['emailLower', 'displayNote', 'addedBy', 'addedAt']) &&
+        isValidDkmInvite(incoming(), emailKey);
+      allow delete: if isDkm() && isValidEmailDocId(emailKey) && emailKey != 'joeystokes3415@gmail.com';
+    }
+
+    // /notifications/{notifId} - Kajian (DKM only) and new thread notifications
+    match /notifications/{notifId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidId(notifId) &&
+        !isBanned() &&
+        incoming().authorId == request.auth.uid &&
+        incoming().keys().hasAll(['type', 'title', 'message', 'authorId', 'authorName', 'authorRole', 'createdAt']) &&
+        incoming().keys().hasOnly(['type', 'title', 'message', 'authorId', 'authorName', 'authorRole', 'threadId', 'createdAt']) &&
+        isValidNotification(incoming()) &&
+        (
+          (incoming().type == 'kajian' && isDkm()) ||
+          (incoming().type == 'thread')
+        );
+      allow delete: if isDkm() && isValidId(notifId);
+    }
+
+    // /threads/{threadId}
+    match /threads/{threadId} {
+      allow get: if isSignedIn() && isValidId(threadId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+        isValidId(threadId) &&
+        !isBanned() &&
+        incoming().authorId == request.auth.uid &&
+        incoming().likesCount == 0 &&
+        incoming().commentsCount == 0 &&
+        (incoming().pinned == false || isDkm()) &&
+        incoming().keys().hasAll(['authorId', 'authorUsername', 'authorName', 'authorRole', 'authorLabel', 'category', 'description', 'mediaType', 'likesCount', 'commentsCount', 'pinned', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['authorId', 'authorUsername', 'authorName', 'authorRole', 'authorLabel', 'category', 'description', 'mediaType', 'mediaBase64', 'mediaLocalUri', 'videoDurationSec', 'likesCount', 'commentsCount', 'pinned', 'createdAt', 'updatedAt']) &&
+        isValidThreadPost(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(threadId) &&
+        isValidThreadPost(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // DKM moderation (pin / edit)
+          (isDkm() && incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'category', 'description', 'updatedAt'])) ||
+          // Author edits own thread content
+          (
+            !isBanned() &&
+            existing().authorId == request.auth.uid &&
+            incoming().pinned == existing().pinned &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['category', 'description', 'updatedAt'])
+          ) ||
+          // Any non-banned member toggles like counter (+/- 1)
+          (
+            !isBanned() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+            (incoming().likesCount == existing().likesCount + 1 || incoming().likesCount == existing().likesCount - 1) &&
+            incoming().likesCount >= 0
+          ) ||
+          // Any non-banned member increments/decrements comment counter (+/- 1)
+          (
+            !isBanned() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
+            (incoming().commentsCount == existing().commentsCount + 1 || incoming().commentsCount == existing().commentsCount - 1) &&
+            incoming().commentsCount >= 0
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(threadId) && (existing().authorId == request.auth.uid || isDkm());
+
+      // /threads/{threadId}/likes/{userId}
+      match /likes/{userId} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          !isBanned() &&
+          request.auth.uid == userId &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'createdAt']) &&
+          isValidThreadLike(incoming());
+        allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isDkm());
+      }
+
+      // /threads/{threadId}/comments/{commentId}
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() &&
+          isValidId(commentId) &&
+          !isBanned() &&
+          incoming().authorId == request.auth.uid &&
+          incoming().threadId == threadId &&
+          incoming().keys().hasAll(['threadId', 'authorId', 'authorUsername', 'authorName', 'authorRole', 'authorLabel', 'text', 'createdAt']) &&
+          incoming().keys().hasOnly(['threadId', 'authorId', 'authorUsername', 'authorName', 'authorRole', 'authorLabel', 'text', 'createdAt']) &&
+          isValidThreadComment(incoming());
+        allow delete: if isSignedIn() && isValidId(commentId) && (existing().authorId == request.auth.uid || isDkm());
+      }
+    }
+
+    // /mosque_config/{configId}
+    match /mosque_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow create, update: if isDkm() &&
+        isValidId(configId) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().keys().hasAll(['mosqueName', 'address', 'dailyAnnouncement', 'ramadhanTargetEpochMs', 'updatedBy', 'updatedAt']) &&
+        incoming().keys().hasOnly(['mosqueName', 'address', 'dailyAnnouncement', 'ramadhanTargetEpochMs', 'updatedBy', 'updatedAt']) &&
+        isValidMosqueConfig(incoming());
+    }
+  }
+}

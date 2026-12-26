@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Community profile for Jama'ah and DKM members of Masjid Al-Falah Pertani (opt-in location sharing only).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "usernameLower": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["jamaah", "dkm"] },
+        "label": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarBase64": { "type": "string" },
+        "banned": { "type": "boolean" },
+        "banReason": { "type": "string" },
+        "postCount": { "type": "integer" },
+        "shareLocation": { "type": "boolean" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "addressText": { "type": "string" },
+        "locationUpdatedAt": { "type": "string", "format": "date-time" },
+        "verified": { "type": "boolean" },
+        "online": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "usernameLower", "displayName", "role", "label", "banned", "postCount", "createdAt", "updatedAt"]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Uniqueness index mapping lowercase username to owning userId.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted DKM admin UID marker document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "grantedBy", "grantedAt"]
+    },
+    "DkmInvite": {
+      "title": "DkmInvite",
+      "description": "Verified email invitation granting additive DKM admin role without removing existing DKM.",
+      "type": "object",
+      "properties": {
+        "emailLower": { "type": "string" },
+        "displayNote": { "type": "string" },
+        "addedBy": { "type": "string" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["emailLower", "addedBy", "addedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "In-app notification feed for DKM kajian announcements and new jama'ah thread posts.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["kajian", "thread"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["jamaah", "dkm"] },
+        "threadId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "message", "authorId", "authorName", "authorRole", "createdAt"]
+    },
+    "ThreadPost": {
+      "title": "ThreadPost",
+      "description": "Community thread post with optional photo/video attachment, likes and comments counts.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["jamaah", "dkm"] },
+        "authorLabel": { "type": "string" },
+        "category": { "type": "string", "enum": ["Umum", "Kajian", "Kegiatan", "Ramadhan", "Pengumuman"] },
+        "description": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["none", "image", "video"] },
+        "mediaBase64": { "type": "string" },
+        "mediaLocalUri": { "type": "string" },
+        "videoDurationSec": { "type": "integer" },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorUsername", "authorName", "authorRole", "authorLabel", "category", "description", "mediaType", "likesCount", "commentsCount", "pinned", "createdAt", "updatedAt"]
+    },
+    "ThreadLike": {
+      "title": "ThreadLike",
+      "description": "Marker document indicating a user liked a thread.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "ThreadComment": {
+      "title": "ThreadComment",
+      "description": "Interactive reply comment on a community thread.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["jamaah", "dkm"] },
+        "authorLabel": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "authorId", "authorUsername", "authorName", "authorRole", "authorLabel", "text", "createdAt"]
+    },
+    "MosqueConfig": {
+      "title": "MosqueConfig",
+      "description": "Mosque settings managed by DKM including announcement and Ramadan start target.",
+      "type": "object",
+      "properties": {
+        "mosqueName": { "type": "string" },
+        "address": { "type": "string" },
+        "dailyAnnouncement": { "type": "string" },
+        "ramadhanTargetEpochMs": { "type": "integer" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mosqueName", "address", "dailyAnnouncement", "ramadhanTargetEpochMs", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public community profile per authenticated user (opt-in location sharing)."
+    },
+    "/usernames/{usernameKey}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Unique lowercase username reservation map."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized DKM admin markers."
+    },
+    "/dkm_invites/{emailKey}": {
+      "schema": { "$ref": "#/entities/DkmInvite" },
+      "description": "Email invitations for adding new DKM admins without removing existing DKM."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Real-time kajian (DKM-only) and jama'ah thread notification feed."
+    },
+    "/threads/{threadId}": {
+      "schema": { "$ref": "#/entities/ThreadPost" },
+      "description": "Community threads feed for Jama'ah and DKM."
+    },
+    "/threads/{threadId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/ThreadLike" },
+      "description": "Per-user like marker subcollection."
+    },
+    "/threads/{threadId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/ThreadComment" },
+      "description": "Interactive comments on a thread."
+    },
+    "/mosque_config/{configId}": {
+      "schema": { "$ref": "#/entities/MosqueConfig" },
+      "description": "Global mosque metadata and Ramadan countdown config."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Masjid Al-Falah Pertani",
+  "description": "Jadwal sholat, pengingat adzan, arah kiblat, countdown Ramadhan, forum threads jamaah, dan dashboard DKM Masjid Al-Falah Pertani.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

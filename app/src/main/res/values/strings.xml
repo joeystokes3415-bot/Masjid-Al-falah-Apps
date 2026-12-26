@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">Masjid Al-Falah</string>
+    <string name="mosque_full_name">Masjid Al-Falah Pertani Jakarta</string>
+    <string name="mosque_location_default">Pertani, Jakarta Selatan</string>
+    <string name="nav_schedule">Jadwal</string>
+    <string name="nav_threads">Threads</string>
+    <string name="nav_qibla">Kiblat</string>
+    <string name="nav_quran">Al-Qur\'an</string>
+    <string name="nav_dkm">DKM</string>
+    <string name="nav_profile">Profil</string>
+    <string name="auth_title">Portal Digital Masjid Al-Falah Pertani</string>
+    <string name="auth_subtitle">Jadwal sholat, auto-adzan, arah kiblat, Al-Qur\'an digital dengan audio, countdown Ramadhan, dan threads jama\'ah.</string>
+    <string name="auth_sign_in_google">Masuk dengan Google</string>
+    <string name="setup_title">Lengkapi Profil Jama\'ah</string>
+    <string name="setup_subtitle">Pilih username unik dan peran Anda untuk bergabung di komunitas Masjid Al-Falah Pertani.</string>
+    <string name="adzan_channel_name">Pengingat Adzan</string>
+    <string name="adzan_channel_desc">Notifikasi waktu sholat dan pengingat adzan Masjid Al-Falah Pertani.</string>
+    <string name="cd_mosque_hero">Foto Masjid Al-Falah Pertani pada malam hari</string>
+    <string name="cd_ramadhan_banner">Ilustrasi bulan sabit dan lentera Ramadhan</string>
+    <string name="cd_compass">Kompas arah kiblat interaktif</string>
+    <string name="cd_user_avatar">Foto profil pengguna</string>
+    <string name="cd_thread_media">Lampiran media postingan</string>
+</resources>
